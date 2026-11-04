@@ -1,11 +1,15 @@
 cmake_minimum_required(VERSION 3.28)
-project(enshrouded_livemap VERSION 1.7.0 LANGUAGES CXX ASM_MASM)
+project(enshrouded_livemap VERSION 1.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Static CRT: the Wine prefix of the server image needs no extra runtime.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# Local cross-build: assemble the export stubs with llvm-ml instead of ml64.
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/proxy_stubs.obj
+    COMMAND llvm-ml -m64 /c /Fo ${CMAKE_BINARY_DIR}/proxy_stubs.obj ${CMAKE_SOURCE_DIR}/src/proxy_stubs.asm
+    DEPENDS ${CMAKE_SOURCE_DIR}/src/proxy_stubs.asm)
 include(FetchContent)
 set(SAFETYHOOK_FETCH_ZYDIS ON CACHE BOOL "" FORCE)
 FetchContent_Declare(
@@ -24,19 +28,20 @@ add_library(iphlpapi SHARED
     src/config.cpp
     src/log.cpp
     src/memory.cpp
+    src/memory_load.cpp
     src/ecs.cpp
     src/world.cpp
     src/web.cpp
     src/announce.cpp
     src/public_ip.cpp
     src/proxy.cpp
-    src/proxy_stubs.asm
+    ${CMAKE_BINARY_DIR}/proxy_stubs.obj
     src/proxy.def
 )
 target_link_libraries(iphlpapi PRIVATE livemap_core safetyhook::safetyhook ws2_32 bcrypt winhttp)
 target_compile_definitions(iphlpapi PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS
     LIVEMAP_VERSION="${PROJECT_VERSION}")
-target_compile_options(iphlpapi PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive->)
+target_compile_options(iphlpapi PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-w>)
 
 # Offline check against an enshrouded_server.exe on disk: would the DLL hook this build?
 add_executable(finds_test tests/finds_test.cpp)
@@ -65,3 +70,6 @@ add_test(NAME explored COMMAND explored_test)
 add_executable(livemap_selftest tools/selftest.cpp)
 target_link_libraries(livemap_selftest PRIVATE livemap_core)
 target_compile_definitions(livemap_selftest PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+
+target_link_options(livemap_selftest PRIVATE -municode)
+set_target_properties(iphlpapi PROPERTIES PREFIX "")

@@ -1,5 +1,6 @@
 #include "log.h"
 
+#include <share.h>
 #include <windows.h>
 
 #include <cstdarg>
